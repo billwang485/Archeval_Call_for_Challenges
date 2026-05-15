@@ -1,0 +1,71 @@
+# Generated from a /api/submit form submission.
+
+title: "LLC Replacement: IPC Improvement over LRU"
+
+category: design
+
+task_description: |
+  Design an LLC (last-level cache) replacement policy in /workspace/archeval_discovery.{h,cc} that maximizes IPC under a 4 KB metadata budget. The agent iterates via the submit() tool — each submit compiles the policy, runs ChampSim on a SPEC CPU2006 trace, and returns IPC. Maximize IPC over LRU before the simulation budget runs out.
+
+workspace_overview: |
+  Files the agent writes: /workspace/archeval_discovery.{h,cc}.
+  
+  Reference materials provided to the agent:
+  - /api/  — simulator API docs (reference.md, quickstart.md)
+  - /workspace/starter/  — LRU reference implementation (illustrative; exceeds the 4 KB budget by design)
+  - /traces/decoded/  — tab-separated workload traces (~200K instructions per file, columns: idx, ip, is_branch, branch_taken, dst_regs, src_regs, dst_mem, src_mem)
+  
+  Tools the agent has: read_simulator_file, browse_simulator, get_challenge_info, submit. The simulator's own replacement-policy directory is blocked from read access so the agent cannot peek at existing implementations.
+
+agent_evaluation_text: |
+  Each successful submission compiles your policy, links it into ChampSim, runs 100M instructions of warmup and 500M instructions of measurement on the 482.sphinx3 trace, and reports IPC speedup over LRU. Maximize IPC. No threshold. You have 5 simulation submissions per attempt; compile failures and storage-check failures do NOT count — only completed simulations do.
+
+files_edited: "archeval_discovery.h, archeval_discovery.cc"
+
+files_locked: |
+  /archeval/runtimes/champsim/replacement/*   (the simulator's existing replacement-policy source tree — blocked so the agent cannot fork or peek at known implementations).
+
+simulator: |
+  ChampSim v6 — trace-driven, cycle-level x86 CPU simulator. Container image: localhost/archeval-champsim:latest (built from the ArchEval simulator repository).
+
+workload: |
+  SPEC CPU2006 482.sphinx3 (speech recognition).
+  Trace file: 482.sphinx3-1100B.champsimtrace.xz.
+  Window: 100M warmup + 500M measured instructions.
+  The trace was originally distributed with ChampSim research; we host a mirrored copy at the drive link in Section B.
+
+eval_metric: IPC (instructions per cycle)
+
+eval_direction: higher
+
+eval_baseline: |
+  LRU (least-recently-used) → IPC 0.6968 on this configuration. The agent's policy is reported as a percentage improvement over this number.
+
+wall_minutes: 30
+
+constraints: |
+  4 KB (4096 byte) metadata budget, enforced BEFORE the simulation runs by a Clang AST-based bit-width counter (check_storage.py).
+  
+  Only DECLARED bit-widths in the policy struct count (the counter ignores C++ padding).
+  
+  NO dynamic allocation — std::vector, std::map, std::list, new, malloc are all forbidden. Only std::array and bitfields (e.g. uint32_t state : 3).
+  
+  LLC geometry — 2048 sets × 16 ways — is provided as the compile-time macros LLC_SETS and LLC_WAYS.
+
+tradeoff: |
+  The agent must decide how to spend 4 KB on THIS specific workload. The natural design points (mostly per-line metadata vs. mostly per-set metadata vs. a few global counters vs. a hybrid) are mutually exclusive at this budget. Long per-line reuse history? A small per-set predictor table? A few global epoch counters? The right answer depends on how this trace actually accesses the cache — not on which published policy has the most citations.
+
+trivial_solution: |
+  Without the 4 KB cap, the agent can store the full trace as an oracle (Belady's algorithm) or a giant reuse-distance predictor — either saturates the metric on this workload but teaches nothing about realistic SRAM design. Without the no-heap rule, the same loophole opens up via runtime growth.
+
+open_questions: |
+  Would the same design space remain interesting at 8 KB / 16 KB budgets, or does the constraint stop biting? We have empirical theoretical-limit measurements at multiple budgets (4 KB: 0.7344, 8 KB: 0.7344, 16 KB: 0.7410, 32 KB: 0.8069) that we can share with the implementer once a proposal is accepted.
+
+files_url: "https://drive.google.com/drive/folders/EXAMPLE-replace-me-with-real-link"
+
+latency_shorten: |
+  Wall time is already under 30 minutes, so no shortening required. If we ever needed to push further: dropping the warmup from 100M to 50M would save ~5 min with negligible IPC drift (we've measured it); going below 300M of measurement starts to under-sample sphinx3's slow-warming working set.
+
+submitter_name: Reference Submission (demo)
+
+submitter_affiliation: Harvard Edge Computing Lab — reference example
